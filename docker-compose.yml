@@ -1,0 +1,14 @@
+services:
+  user:
+    build: ./services/user
+    ports: ["3001:3001"]
+  product:
+    build: ./services/product
+    ports: ["3002:3002"]
+  order:
+    build: ./services/order
+    ports: ["3003:3003"]
+    environment:
+      USER_URL: http://user:3001
+      PRODUCT_URL: http://product:3002
+    depends_on: [user, product]
