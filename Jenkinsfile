@@ -10,11 +10,13 @@ pipeline {
         sh 'for s in user product order; do (cd services/$s && npm test) || exit 1; done'
       }
     }
-    stage('SonarQube analysis and quality gate') {
+        stage('SonarQube analysis and quality gate') {
       steps {
-        script { scannerHome = tool 'sonar-scanner' }
-        withSonarQubeEnv('sonarqube') {
-          sh "${scannerHome}/bin/sonar-scanner -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300"
+        script {
+          def scannerHome = tool 'sonar-scanner'
+          withSonarQubeEnv('sonarqube') {
+            sh "${scannerHome}/bin/sonar-scanner -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300"
+          }
         }
       }
     }
