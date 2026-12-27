@@ -44,6 +44,26 @@ pipeline {
         '''
       }
     }
+        stage('Update GitOps repo') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'github-gitops',
+                         usernameVariable: 'GIT_USER', passwordVariable: 'GIT_TOKEN')]) {
+          sh '''
+            rm -rf gitops
+            git clone https://$GIT_USER:$GIT_TOKEN@github.com/YogeshCloudLabs/shop-gitops.git gitops
+            cd gitops
+            for s in $SERVICES; do
+              sed -i "s|^  tag: .*|  tag: '$TAG'|" apps/$s/values.yaml
+            done
+            git config user.email "jenkins@shop.local"
+            git config user.name "jenkins"
+            git add apps
+            git commit -m "Update image tags to build $TAG" || echo "nothing to commit"
+            git push origin main
+          '''
+        }
+      }
+    }
   }
   post {
     always { sh 'docker image prune -f || true' }
