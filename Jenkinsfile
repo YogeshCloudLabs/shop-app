@@ -1,16 +1,19 @@
-// Pipeline stages are added one by one:
-// 1 test, 2 SonarQube, 3 Trivy code scan, 4 build, 5 Trivy image scan,
-// 6 push to ECR, 7 update tag in shop-gitops repo, 8 email result
 pipeline {
   agent any
   options { timestamps() }
+  environment {
+    AWS_REGION = 'ap-south-1'
+    REGISTRY   = '240704557174.dkr.ecr.ap-south-1.amazonaws.com'
+    SERVICES   = 'user product order'
+    TAG        = "${env.BUILD_NUMBER}"
+  }
   stages {
     stage('Unit tests') {
       steps {
-        sh 'for s in user product order; do (cd services/$s && npm test) || exit 1; done'
+        sh 'for s in $SERVICES; do (cd services/$s && npm test) || exit 1; done'
       }
     }
-        stage('SonarQube analysis and quality gate') {
+    stage('SonarQube analysis and quality gate') {
       steps {
         script {
           def scannerHome = tool 'sonar-scanner'
@@ -21,7 +24,28 @@ pipeline {
       }
     }
     stage('Trivy code scan') {
-      steps { sh 'trivy fs --severity HIGH,CRITICAL --exit-code 1 services' }
+      steps { sh 'trivy fs --scanners vuln,secret --severity HIGH,CRITICAL --exit-code 1 services' }
     }
+    stage('Docker build') {
+      steps {
+        sh 'for s in $SERVICES; do docker build -t $REGISTRY/shop/$s:$TAG services/$s || exit 1; done'
+      }
+    }
+    stage('Trivy image scan') {
+      steps {
+        sh 'for s in $SERVICES; do trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 $REGISTRY/shop/$s:$TAG || exit 1; done'
+      }
+    }
+    stage('Push to ECR') {
+      steps {
+        sh '''
+          aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $REGISTRY
+          for s in $SERVICES; do docker push $REGISTRY/shop/$s:$TAG || exit 1; done
+        '''
+      }
+    }
+  }
+  post {
+    always { sh 'docker image prune -f || true' }
   }
 }
